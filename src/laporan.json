@@ -1,58 +1,98 @@
 {
-  "raka": {
-    "ringkasan": "Enam paket tender baru; dua cocok, satu Rakor Dinas Contoh sedang dikejar.",
+  "netadmin": {
+    "ringkasan": "(15.23) Sophos: Perlu Izin/Cek.",
     "menunggu": [
-      "Setujui batch email B012 (30 kontak)"
+      "Aktifkan XML API Sophos & masukkan IP mesin monitoring di Backup & firmware > API"
     ],
-    "angka": [
-      {
-        "label": "Paket baru",
-        "nilai": "6 paket"
-      }
-    ]
-  },
-  "sekar": {
-    "ringkasan": "Tiga kampus contoh membalas penawaran; satu minta sampel.",
-    "menunggu": [
-      "Kirim sampel ke Kampus Contoh?"
-    ],
-    "angka": [
-      {
-        "label": "Calon klien",
-        "nilai": "12 kontak"
-      }
-    ]
-  },
-  "gilang": {
-    "ringkasan": "Brief video Festival Contoh masuk; storyboard awal disiapkan.",
     "mendesak": [
-      "Tenggat penawaran Festival Contoh besok 10.00"
-    ]
-  },
-  "riska": {
-    "ringkasan": "212 email dirapikan; dua email phishing ditandai.",
-    "menunggu": [
-      "Periksa draf invoice termin 2"
+      "API Sophos ditolak: You need to enable the API Configuration."
     ],
     "angka": [
       {
-        "label": "Email dilabel",
-        "nilai": "212 email"
+        "label": "Jaringan OK",
+        "nilai": "0/1 aktif"
+      }
+    ],
+    "skills": [
+      {
+        "id": "sophos-pro",
+        "nama": "Sophos Professional",
+        "status": "warn",
+        "ringkas": "API ditolak (20 ms): You need to enable the API Configuration.",
+        "skor": 35
+      },
+      {
+        "id": "mikrotik-pro",
+        "nama": "MikroTik Professional",
+        "status": "unconfigured",
+        "ringkas": "Belum dikonfigurasi di .env",
+        "skor": null
+      },
+      {
+        "id": "cisco-pro",
+        "nama": "Cisco Professional",
+        "status": "unconfigured",
+        "ringkas": "Belum dikonfigurasi di .env",
+        "skor": null
       }
     ]
   },
-  "esok": {
-    "ringkasan": "Tiga alternatif konsep Rakor Dinas Contoh selesai.",
+  "sysadmin": {
+    "ringkasan": "Mesin lokal sehat: disk 3% (404Gi bebas), load 1.12/12 core, RAM 24 GB.",
     "menunggu": [
-      "Pilih konsep Rakor Dinas Contoh"
-    ]
-  },
-  "lita": {
-    "ringkasan": "Deck 14 slide Festival Contoh siap ditinjau.",
+      "Jadwalkan audit berkala proses terberat & log sistem lokal"
+    ],
+    "mendesak": [],
     "angka": [
       {
-        "label": "Desain selesai",
-        "nilai": "4 berkas"
+        "label": "Disk",
+        "nilai": "3% (404Gi)"
+      },
+      {
+        "label": "Load (12c)",
+        "nilai": "1.12"
+      }
+    ],
+    "skills": [
+      {
+        "id": "sistem-lokal",
+        "nama": "System Health Audit",
+        "status": "ok",
+        "ringkas": "Mesin lokal sehat: disk 3% (404Gi bebas), load 1.12/12 core, RAM 24 GB.",
+        "skor": 100
+      }
+    ]
+  },
+  "bos": {
+    "ringkasan": "Analisa (15.23): 0/1 jaringan OK (skor 35/100); selesaikan izin API & hardening.",
+    "menunggu": [
+      "Aktifkan XML API Configuration + Allowed IP & hak read-only akun monitoring di Sophos (NetAdmin)",
+      "Lakukan backup konfigurasi rutin Sophos, MikroTik, dan Cisco setelah setiap perubahan (NetAdmin)",
+      "Pertahankan jadwal monitoring otomatis & evaluasi log keamanan mingguan lintas perangkat (Bos)"
+    ],
+    "mendesak": [
+      "Prioritas P2: tindak lanjuti peringatan/izin pada Sophos"
+    ],
+    "angka": [
+      {
+        "label": "Rekomendasi",
+        "nilai": "3 aksi"
+      }
+    ],
+    "skills": [
+      {
+        "id": "analisa-pro",
+        "nama": "Incident & Risk Analyst",
+        "status": "warn",
+        "ringkas": "Analisa (15.23): 0/1 jaringan OK (skor 35/100); selesaikan izin API & hardening.",
+        "skor": 35
+      },
+      {
+        "id": "telegram-report",
+        "nama": "Telegram Report & Chat",
+        "status": "ok",
+        "ringkas": "Siap (pengiriman otomatis dilewati pada sesi ini)",
+        "skor": 100
       }
     ]
   }

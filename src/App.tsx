@@ -180,6 +180,26 @@ export default function App() {
             <p>
               Sekarang: <b>{open.doing.label}</b>
             </p>
+            {open.skills.length > 0 && (
+              <div className="ko-skills" aria-label="Daftar skill agen">
+                {open.skills.map((s) => (
+                  <div key={s.id} className="ko-skill" data-status={s.status} title={s.ringkas || s.nama}>
+                    <b>{s.nama}</b>
+                    <span>
+                      {s.status === 'ok'
+                        ? typeof s.skor === 'number'
+                          ? `OK · ${s.skor}`
+                          : 'OK'
+                        : s.status === 'warn'
+                          ? 'Perlu Cek'
+                          : s.status === 'error'
+                            ? 'Gangguan'
+                            : 'Belum Diisi'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
             {open.bubble && <p className="ko-sheet-sum">{open.bubble}</p>}
             {open.urgent.length > 0 && <p className="ko-sheet-urgent">⚠ {open.urgent.join(' · ')}</p>}
             {open.waiting.length > 0 && (

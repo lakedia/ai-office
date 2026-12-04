@@ -8,7 +8,15 @@
     "dev": "vite --port 5173",
     "build": "tsc -b && vite build",
     "test": "node scripts/test.mjs",
-    "rekam": "node scripts/rekam.mjs"
+    "rekam": "node scripts/rekam.mjs",
+    "cek:semua": "node scripts/cek-semua.mjs",
+    "cek:netadmin": "node scripts/cek-semua.mjs --agen=netadmin",
+    "cek:sysadmin": "node scripts/cek-semua.mjs --agen=sysadmin",
+    "cek:sophos": "node scripts/cek-semua.mjs --skill=sophos-pro",
+    "cek:mikrotik": "node scripts/cek-semua.mjs --skill=mikrotik-pro",
+    "cek:cisco": "node scripts/cek-semua.mjs --skill=cisco-pro",
+    "bos:kirim": "node scripts/cek-semua.mjs --telegram",
+    "bos:telegram": "node scripts/bos-telegram-bot.mjs"
   },
   "dependencies": {
     "react": "^19.3.0",

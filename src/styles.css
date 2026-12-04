@@ -8,6 +8,13 @@ body { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; overflow: hidden
 .ko-sheet { position: fixed; inset: 0; z-index: 5; display: grid; place-items: end center; background: rgb(0 0 0 / 0.35); }
 .ko-sheet-in { width: min(480px, 100%); margin: 16px; padding: 20px; border-radius: 20px; background: #fff; color: #1b1330; }
 .ko-sheet-in h3 { margin: 0 0 8px; } .ko-sheet-in h3 small { font-weight: 500; color: #6a6380; }
+.ko-skills { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.ko-skill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; background: #f1ecf8; font-size: 0.75rem; }
+.ko-skill b { font-weight: 700; }
+.ko-skill span { padding: 1px 6px; border-radius: 999px; font-size: 0.6875rem; font-weight: 700; background: #e2dce9; color: #4a4260; }
+.ko-skill[data-status='ok'] span { background: #dcfce7; color: #166534; }
+.ko-skill[data-status='warn'] span { background: #fef3c7; color: #92400e; }
+.ko-skill[data-status='error'] span { background: #fee2e2; color: #b91c1c; }
 .ko-sheet-sum { padding: 10px; border-radius: 12px; background: #f4f1f9; }
 .ko-sheet-urgent { color: #c4173f; font-weight: 600; }
 .ko-sheet-in button { margin-top: 8px; padding: 10px 16px; border: 0; border-radius: 10px; background: #271b3f; color: #fff; font: inherit; cursor: pointer; }

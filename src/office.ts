@@ -1,5 +1,5 @@
 /** Logika kantor (murni, dites di scripts/test.mjs): siapa sedang apa jam berapa, timelapse, dan aktivitas santai. */
-import { AGEN, BABAK, JADWAL, JAM_KANTOR, LAPORAN, type Agen, type RoomKey } from './config';
+import { AGEN, BABAK, JADWAL, JAM_KANTOR, LAPORAN, type Agen, type RoomKey, type SkillStatus } from './config';
 
 export type Activity = 'kerja' | 'laporan' | 'belajar' | 'siaga' | 'pulang';
 export interface Doing {
@@ -20,6 +20,7 @@ export interface DeskState {
   bubble: string | null;
   waiting: string[];
   urgent: string[];
+  skills: SkillStatus[];
 }
 
 export const toMin = (hm: string) => {
@@ -51,6 +52,14 @@ const clip = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, n - 1)
 export function officeDesks(hari: number, time: string, selaluKerja = false): DeskState[] {
   return AGEN.map((a) => {
     const r = LAPORAN[a.key] ?? {};
+    const skills: SkillStatus[] =
+      r.skills && r.skills.length > 0
+        ? r.skills
+        : (a.skills ?? []).map((nama, i) => ({
+            id: `${a.key}-${i}`,
+            nama,
+            status: 'unconfigured',
+          }));
     return {
       desk: { key: a.key, room: a.ruang, color: a.warna, x: a.x, z: a.z },
       agen: a,
@@ -58,6 +67,7 @@ export function officeDesks(hari: number, time: string, selaluKerja = false): De
       bubble: r.ringkasan ? clip(r.ringkasan, 110) : null,
       waiting: r.menunggu ?? [],
       urgent: r.mendesak ?? [],
+      skills,
     };
   });
 }
