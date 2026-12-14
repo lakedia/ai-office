@@ -179,6 +179,7 @@ await telegramApi(TOKEN, 'setMyCommands', {
     { command: 'cek', description: 'Audit menyeluruh semua agen sekarang' },
     { command: 'sophos', description: 'Audit Sophos Professional' },
     { command: 'mikrotik', description: 'Audit MikroTik Professional' },
+    { command: 'coreswitch', description: 'Audit Core Switch (Dell OS10)' },
     { command: 'cisco', description: 'Audit Cisco Professional' },
     { command: 'sysadmin', description: 'Cek kesehatan server/host lokal' },
     { command: 'rekomendasi', description: 'Prioritas mendesak & saran perbaikan' },

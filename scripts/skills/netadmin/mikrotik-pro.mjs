@@ -1,10 +1,84 @@
-// Skill NetAdmin: MikroTik RouterOS Professional (REST API v7+)
+// Skill NetAdmin: MikroTik RouterOS Professional (REST API v7+ & Native API v6/v7)
 // Inspeksi menyeluruh read-only: resource (CPU/RAM/HDD/uptime), health (suhu/voltase),
 // interface & flapping, routing & default GW, firewall & hardening IP services,
 // DHCP leases, VPN/PPP/WireGuard, serta scan log error/brute-force.
+import { RouterOsApiClient } from '../../lib/mikrotik-api.mjs';
 import { httpReq, safeJson, worstStatus } from '../../lib/net.mjs';
 
 const INSECURE_SERVICES = new Set(['telnet', 'ftp', 'www', 'api']);
+
+export function normalizeMikrotikHealth(raw) {
+  if (!raw) return [];
+  if (Array.isArray(raw)) {
+    // RouterOS v7: [{ name: 'temperature', value: '40' }, ...]
+    if (raw.length > 0 && 'name' in raw[0] && 'value' in raw[0]) return raw;
+    // RouterOS v6 via Native API: [{ temperature: '40', 'cpu-temperature': '48', voltage: '24.2' }]
+    if (raw.length === 1 && typeof raw[0] === 'object' && raw[0] !== null) {
+      return Object.entries(raw[0])
+        .filter(([k, v]) => k !== '.id' && v !== undefined && v !== '')
+        .map(([name, value]) => ({ name, value }));
+    }
+    return raw;
+  }
+  if (typeof raw === 'object') {
+    return Object.entries(raw)
+      .filter(([k, v]) => k !== '.id' && v !== undefined && v !== '')
+      .map(([name, value]) => ({ name, value }));
+  }
+  return [];
+}
+
+async function fetchViaNativeApi({ host, port, useTls, insecure, user, pass }) {
+  const client = new RouterOsApiClient({ host, port, useTls, insecure, timeoutMs: 8000 });
+  const t0 = Date.now();
+  try {
+    await client.connect();
+    await client.login(user, pass);
+    const resCmd = await client.command(['/system/resource/print']);
+    const latency = Date.now() - t0;
+    const info = resCmd.records[0] || null;
+    if (!info) throw Object.assign(new Error('Empty /system/resource response'), { code: 'API_EMPTY' });
+
+    const tryCmd = async (cmd) => {
+      try {
+        const r = await client.command([cmd]);
+        return r.records;
+      } catch {
+        return null;
+      }
+    };
+
+    const idRec = await tryCmd('/system/identity/print');
+    const healthRec = await tryCmd('/system/health/print');
+    const ifaces = await tryCmd('/interface/print');
+    const routes = await tryCmd('/ip/route/print');
+    const fwRules = await tryCmd('/ip/firewall/filter/print');
+    const natRules = await tryCmd('/ip/firewall/nat/print');
+    const services = await tryCmd('/ip/service/print');
+    const leases = await tryCmd('/ip/dhcp-server/lease/print');
+    const pppActive = await tryCmd('/ppp/active/print');
+    const wireguard = await tryCmd('/interface/wireguard/print');
+    const logs = await tryCmd('/log/print');
+
+    return {
+      latency,
+      info,
+      identity: idRec?.[0]?.name || info['board-name'] || 'MikroTik',
+      health: normalizeMikrotikHealth(healthRec),
+      ifaces,
+      routes,
+      fwRules,
+      natRules,
+      services,
+      leases,
+      pppActive,
+      wireguard,
+      logs,
+    };
+  } finally {
+    client.close();
+  }
+}
 
 async function restGet({ proto, host, port, reqPath, auth, insecure, timeoutMs = 8000 }) {
   const t0 = Date.now();
@@ -31,12 +105,13 @@ export const mikrotikProSkill = {
   agen: 'netadmin',
   nama: 'MikroTik Professional',
   perangkat: 'MikroTik',
-  deskripsi: 'Audit menyeluruh MikroTik RouterOS (REST API): CPU/RAM/HDD, suhu, interface, routing, firewall/services, DHCP, VPN & log keamanan',
+  deskripsi: 'Audit menyeluruh MikroTik RouterOS (REST API v7+ / Native API v6-v7): CPU/RAM/HDD, suhu, interface, routing, firewall/services, DHCP, VPN & log keamanan',
 
   async run() {
     const host = process.env.MIKROTIK_HOST?.trim();
-    const port = Number(process.env.MIKROTIK_PORT || 443);
     const proto = (process.env.MIKROTIK_PROTO || 'https').trim().toLowerCase();
+    const defaultPort = proto === 'api' ? 8728 : proto === 'api-ssl' ? 8729 : proto === 'http' ? 80 : 443;
+    const port = Number(process.env.MIKROTIK_PORT || defaultPort);
     const user = process.env.MIKROTIK_USER?.trim();
     const pass = process.env.MIKROTIK_PASS?.trim();
     const insecure = process.env.MIKROTIK_INSECURE_TLS !== '0';
@@ -51,90 +126,140 @@ export const mikrotikProSkill = {
         latency: null,
         ringkas: 'Belum dikonfigurasi di .env',
         detail: 'Isi MIKROTIK_HOST, MIKROTIK_USER, dan MIKROTIK_PASS di file .env untuk mengaktifkan audit MikroTik Professional.',
-        checks: [{ area: 'Konfigurasi', status: 'info', ringkas: 'Kredensial REST API belum diisi di .env' }],
+        checks: [{ area: 'Konfigurasi', status: 'info', ringkas: 'Kredensial API belum diisi di .env' }],
         menunggu: ['Isi IP, username & password MikroTik di file .env'],
         mendesak: [],
-        rekomendasi: ['Isi kredensial read-only MikroTik di .env dan aktifkan www-ssl/REST API di RouterOS (NetAdmin)'],
+        rekomendasi: ['Isi kredensial read-only MikroTik di .env dan aktifkan www-ssl/REST API atau RouterOS API (NetAdmin)'],
         angka: [],
       };
     }
 
-    const auth = `Basic ${Buffer.from(`${user}:${pass}`).toString('base64')}`;
-    const req = (reqPath) => restGet({ proto, host, port, reqPath, auth, insecure });
-
     try {
-      // 1. Probe utama: /rest/system/resource
-      const resRes = await req('/rest/system/resource');
-      const latency = resRes.latency;
+      let latency;
+      let info;
+      let identity;
+      let health;
+      let ifaces;
+      let routes;
+      let fwRules;
+      let natRules;
+      let services;
+      let leases;
+      let pppActive;
+      let wireguard;
+      let logs;
 
-      if (resRes.statusCode === 401 || resRes.statusCode === 403) {
-        return {
-          id: this.id,
-          nama: this.nama,
-          perangkat: this.perangkat,
-          status: 'warn',
-          skor: 35,
-          latency,
-          ringkas: `Auth/izin ditolak (HTTP ${resRes.statusCode}, ${latency} ms)`,
-          detail: `MikroTik merespons HTTP ${resRes.statusCode} (${latency} ms). Periksa username/password atau policy read+rest-api.`,
-          checks: [
-            { area: 'Konektivitas REST API', status: 'ok', ringkas: `Merespons HTTP ${resRes.statusCode} (${latency} ms)` },
-            { area: 'Autentikasi', status: 'warn', ringkas: 'Kredensial atau hak akses rest-api ditolak' },
-          ],
-          menunggu: ['Periksa kredensial & hak akses rest-api/read untuk akun monitoring MikroTik'],
-          mendesak: [`Auth MikroTik gagal (HTTP ${resRes.statusCode})`],
-          rekomendasi: ['Pastikan user monitoring MikroTik memiliki policy read & rest-api/api di RouterOS (NetAdmin)'],
-          angka: [{ label: 'MikroTik', nilai: 'Auth Gagal' }],
-        };
+      if (proto === 'api' || proto === 'api-ssl') {
+        try {
+          const data = await fetchViaNativeApi({
+            host,
+            port,
+            useTls: proto === 'api-ssl',
+            insecure,
+            user,
+            pass,
+          });
+          ({ latency, info, identity, health, ifaces, routes, fwRules, natRules, services, leases, pppActive, wireguard, logs } = data);
+        } catch (err) {
+          if (err?.isAuthError) {
+            return {
+              id: this.id,
+              nama: this.nama,
+              perangkat: this.perangkat,
+              status: 'warn',
+              skor: 35,
+              latency: null,
+              ringkas: `Auth API ditolak: ${String(err.message || 'invalid user/pass').slice(0, 48)}`,
+              detail: `MikroTik Native API (${proto}:${port}) menolak login: ${err.message || 'Auth gagal'}. Periksa username/password atau policy read+api.`,
+              checks: [
+                { area: 'Konektivitas Native API', status: 'ok', ringkas: `Port ${port} (${proto}) merespons` },
+                { area: 'Autentikasi', status: 'warn', ringkas: `Login ditolak: ${err.message || 'cek user/pass & policy api'}` },
+              ],
+              menunggu: ['Periksa kredensial & hak akses policy read+api untuk akun monitoring MikroTik'],
+              mendesak: ['Auth Native API MikroTik gagal'],
+              rekomendasi: ['Pastikan user monitoring MikroTik memiliki policy read & api di RouterOS (NetAdmin)'],
+              angka: [{ label: 'MikroTik', nilai: 'Auth Gagal' }],
+            };
+          }
+          throw err;
+        }
+      } else {
+        const auth = `Basic ${Buffer.from(`${user}:${pass}`).toString('base64')}`;
+        const req = (reqPath) => restGet({ proto, host, port, reqPath, auth, insecure });
+
+        // 1. Probe utama: /rest/system/resource
+        const resRes = await req('/rest/system/resource');
+        latency = resRes.latency;
+
+        if (resRes.statusCode === 401 || resRes.statusCode === 403) {
+          return {
+            id: this.id,
+            nama: this.nama,
+            perangkat: this.perangkat,
+            status: 'warn',
+            skor: 35,
+            latency,
+            ringkas: `Auth/izin ditolak (HTTP ${resRes.statusCode}, ${latency} ms)`,
+            detail: `MikroTik merespons HTTP ${resRes.statusCode} (${latency} ms). Periksa username/password atau policy read+rest-api.`,
+            checks: [
+              { area: 'Konektivitas REST API', status: 'ok', ringkas: `Merespons HTTP ${resRes.statusCode} (${latency} ms)` },
+              { area: 'Autentikasi', status: 'warn', ringkas: 'Kredensial atau hak akses rest-api ditolak' },
+            ],
+            menunggu: ['Periksa kredensial & hak akses rest-api/read untuk akun monitoring MikroTik'],
+            mendesak: [`Auth MikroTik gagal (HTTP ${resRes.statusCode})`],
+            rekomendasi: ['Pastikan user monitoring MikroTik memiliki policy read & rest-api/api di RouterOS (NetAdmin)'],
+            angka: [{ label: 'MikroTik', nilai: 'Auth Gagal' }],
+          };
+        }
+
+        if (resRes.statusCode !== 200 || !resRes.data) {
+          return {
+            id: this.id,
+            nama: this.nama,
+            perangkat: this.perangkat,
+            status: 'warn',
+            skor: 40,
+            latency,
+            ringkas: `Merespons HTTP ${resRes.statusCode} (${latency} ms), REST API belum siap`,
+            detail: `MikroTik terjangkau (${latency} ms), tetapi endpoint /rest/system/resource mengembalikan HTTP ${resRes.statusCode}.`,
+            checks: [{ area: 'REST API', status: 'warn', ringkas: `HTTP ${resRes.statusCode} — pastikan RouterOS v7+ & www-ssl aktif (atau pakai MIKROTIK_PROTO=api untuk v6)` }],
+            menunggu: ['Aktifkan layanan www-ssl (RouterOS v7+) atau ubah ke MIKROTIK_PROTO=api di .env untuk RouterOS v6'],
+            mendesak: [],
+            rekomendasi: ['Aktifkan RouterOS REST API (v7+) atau Native API terbatas IP monitoring (v6) di MikroTik (NetAdmin)'],
+            angka: [{ label: 'MikroTik', nilai: `HTTP ${resRes.statusCode}` }],
+          };
+        }
+
+        // 2. Kueri paralel seluruh modul profesional (best-effort per endpoint)
+        const [idRes, healthRes, ifaceRes, routeRes, fwRes, natRes, svcRes, dhcpRes, pppRes, wgRes, logRes] =
+          await Promise.allSettled([
+            req('/rest/system/identity'),
+            req('/rest/system/health'),
+            req('/rest/interface'),
+            req('/rest/ip/route'),
+            req('/rest/ip/firewall/filter'),
+            req('/rest/ip/firewall/nat'),
+            req('/rest/ip/service'),
+            req('/rest/ip/dhcp-server/lease'),
+            req('/rest/ppp/active'),
+            req('/rest/interface/wireguard'),
+            req('/rest/log'),
+          ]);
+
+        const pick = (r) => (r.status === 'fulfilled' && r.value.statusCode === 200 ? r.value.data : null);
+        info = resRes.data;
+        identity = pick(idRes)?.name || info['board-name'] || 'MikroTik';
+        health = normalizeMikrotikHealth(pick(healthRes));
+        ifaces = pick(ifaceRes);
+        routes = pick(routeRes);
+        fwRules = pick(fwRes);
+        natRules = pick(natRes);
+        services = pick(svcRes);
+        leases = pick(dhcpRes);
+        pppActive = pick(pppRes);
+        wireguard = pick(wgRes);
+        logs = pick(logRes);
       }
-
-      if (resRes.statusCode !== 200 || !resRes.data) {
-        return {
-          id: this.id,
-          nama: this.nama,
-          perangkat: this.perangkat,
-          status: 'warn',
-          skor: 40,
-          latency,
-          ringkas: `Merespons HTTP ${resRes.statusCode} (${latency} ms), REST API belum siap`,
-          detail: `MikroTik terjangkau (${latency} ms), tetapi endpoint /rest/system/resource mengembalikan HTTP ${resRes.statusCode}.`,
-          checks: [{ area: 'REST API', status: 'warn', ringkas: `HTTP ${resRes.statusCode} — pastikan RouterOS v7+ & www-ssl aktif` }],
-          menunggu: ['Aktifkan layanan www-ssl (RouterOS v7+) atau sesuaikan MIKROTIK_PROTO/MIKROTIK_PORT di .env'],
-          mendesak: [],
-          rekomendasi: ['Aktifkan RouterOS REST API (www-ssl) dan batasi akses hanya dari IP monitoring (NetAdmin)'],
-          angka: [{ label: 'MikroTik', nilai: `HTTP ${resRes.statusCode}` }],
-        };
-      }
-
-      // 2. Kueri paralel seluruh modul profesional (best-effort per endpoint)
-      const [idRes, healthRes, ifaceRes, routeRes, fwRes, natRes, svcRes, dhcpRes, pppRes, wgRes, logRes] =
-        await Promise.allSettled([
-          req('/rest/system/identity'),
-          req('/rest/system/health'),
-          req('/rest/interface'),
-          req('/rest/ip/route'),
-          req('/rest/ip/firewall/filter'),
-          req('/rest/ip/firewall/nat'),
-          req('/rest/ip/service'),
-          req('/rest/ip/dhcp-server/lease'),
-          req('/rest/ppp/active'),
-          req('/rest/interface/wireguard'),
-          req('/rest/log'),
-        ]);
-
-      const pick = (r) => (r.status === 'fulfilled' && r.value.statusCode === 200 ? r.value.data : null);
-      const info = resRes.data;
-      const identity = pick(idRes)?.name || info['board-name'] || 'MikroTik';
-      const health = pick(healthRes);
-      const ifaces = pick(ifaceRes);
-      const routes = pick(routeRes);
-      const fwRules = pick(fwRes);
-      const natRules = pick(natRes);
-      const services = pick(svcRes);
-      const leases = pick(dhcpRes);
-      const pppActive = pick(pppRes);
-      const wireguard = pick(wgRes);
-      const logs = pick(logRes);
 
       const checks = [];
       const mendesak = [];
@@ -187,9 +312,10 @@ export const mikrotikProSkill = {
 
       // B. Hardware Health (Suhu & Voltase)
       if (Array.isArray(health) && health.length > 0) {
-        const tempItem = health.find((h) => /temp/i.test(h.name || ''));
+        const cpuTempItem = health.find((h) => /^cpu-temperature$/i.test(h.name || ''));
+        const tempItem = cpuTempItem || health.find((h) => /temp/i.test(h.name || ''));
         const voltItem = health.find((h) => /volt/i.test(h.name || ''));
-        const temp = tempItem ? Number(tempItem.value) : null;
+        const temp = tempItem ? Number(String(tempItem.value).replace(/[^\d.-]/g, '')) : null;
         if (temp !== null && !Number.isNaN(temp) && temp >= 65) {
           skor -= 15;
           checks.push({ area: 'Hardware Health', status: 'warn', ringkas: `Suhu tinggi ${temp}°C${voltItem ? `, ${voltItem.value}V` : ''}` });
@@ -199,7 +325,7 @@ export const mikrotikProSkill = {
           checks.push({
             area: 'Hardware Health',
             status: 'ok',
-            ringkas: `${temp !== null ? `Suhu ${temp}°C` : 'Sensor OK'}${voltItem ? `, ${voltItem.value}V` : ''}`,
+            ringkas: `${temp !== null && !Number.isNaN(temp) ? `Suhu ${temp}°C` : 'Sensor OK'}${voltItem ? `, ${voltItem.value}V` : ''}`,
           });
         }
       }
@@ -248,7 +374,7 @@ export const mikrotikProSkill = {
       const openInsecure = Array.isArray(services)
         ? services
             .filter((s) => s.disabled !== 'true' && s.disabled !== true && INSECURE_SERVICES.has(String(s.name || '').toLowerCase()))
-            .map((s) => s.name)
+            .map((s) => (s.address ? `${s.name}:${s.port || '?'} (${s.address})` : `${s.name}:${s.port || '?'}`))
         : [];
       const fwCount = Array.isArray(fwRules) ? fwRules.length : 0;
       const natCount = Array.isArray(natRules) ? natRules.length : 0;

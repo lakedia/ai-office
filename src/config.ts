@@ -48,8 +48,8 @@ export const AGEN: Agen[] = [
   {
     key: 'netadmin',
     nama: 'NetAdmin',
-    tugas: 'Monitoring Sophos, MikroTik & Cisco',
-    skills: ['Sophos Professional', 'MikroTik Professional', 'Cisco Professional'],
+    tugas: 'Monitoring Sophos, MikroTik, Core Switch & Cisco',
+    skills: ['Sophos Professional', 'MikroTik Professional', 'Core Switch Professional', 'Cisco Professional'],
     ruang: 'bizdev',
     warna: '#2a9d8f',
     x: -4.4,
