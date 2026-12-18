@@ -18,6 +18,7 @@ export function detectIntent(rawText) {
   if (cmd === '/mikrotik') return { type: 'run_skill', skillId: 'mikrotik-pro' };
   if (cmd === '/coreswitch' || cmd === '/switch') return { type: 'run_skill', skillId: 'coreswitch-pro' };
   if (cmd === '/cisco') return { type: 'run_skill', skillId: 'cisco-pro' };
+  if (cmd === '/ruijie') return { type: 'run_skill', skillId: 'ruijie-pro' };
   if (cmd === '/sysadmin' || cmd === '/server') return { type: 'run_skill', skillId: 'sistem-lokal' };
   if (cmd === '/status' || cmd === '/report' || cmd === '/laporan') return { type: 'status' };
   if (cmd === '/rekomendasi' || cmd === '/mendesak') return { type: 'rekomendasi' };
@@ -29,6 +30,7 @@ export function detectIntent(rawText) {
   if (wantsRun && /\bmikrotik\b/.test(low)) return { type: 'run_skill', skillId: 'mikrotik-pro' };
   if (wantsRun && /\b(coreswitch|core\s*switch|switch|dell|os10)\b/.test(low)) return { type: 'run_skill', skillId: 'coreswitch-pro' };
   if (wantsRun && /\bcisco\b/.test(low)) return { type: 'run_skill', skillId: 'cisco-pro' };
+  if (wantsRun && /\b(ruijie|reyee|sc6705)\b/.test(low)) return { type: 'run_skill', skillId: 'ruijie-pro' };
   if (wantsRun && /\b(server|sysadmin|sistem|lokal|disk|cpu|ram)\b/.test(low)) return { type: 'run_skill', skillId: 'sistem-lokal' };
   if (wantsRun && /\b(semua|all|jaringan|kantor|ulang|sekarang)\b/.test(low)) return { type: 'run_all' };
 
@@ -51,7 +53,7 @@ export function detectIntent(rawText) {
 export function formatHelpTelegram(hasLlm = false) {
   return [
     `👔 <b>Halo! Saya Agent Bos (IT Lead)</b>`,
-    `Siap bantu pantau NetAdmin (Sophos, MikroTik, Core Switch, Cisco) & SysAdmin langsung dari Telegram.`,
+    `Siap bantu pantau NetAdmin (Sophos, MikroTik, Core Switch, Cisco, Ruijie) & SysAdmin langsung dari Telegram.`,
     ``,
     `<b>Perintah Cepat:</b>`,
     `• /status — ringkasan laporan terakhir`,
@@ -60,6 +62,7 @@ export function formatHelpTelegram(hasLlm = false) {
     `• /mikrotik — jalankan audit MikroTik Professional`,
     `• /coreswitch — jalankan audit Core Switch Dell OS10`,
     `• /cisco — jalankan audit Cisco Professional`,
+    `• /ruijie — jalankan audit Ruijie Cloud OpenAPI (SC6705-SP / AP / Switch)`,
     `• /sysadmin — cek kesehatan server/host lokal`,
     `• /rekomendasi — daftar prioritas mendesak & saran perbaikan`,
     `• /skills — lihat semua modul skill tiap agen`,

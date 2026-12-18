@@ -3,6 +3,7 @@
 import crypto from 'node:crypto';
 import net from 'node:net';
 import tls from 'node:tls';
+import { assertReadOnlyMikrotikCommand } from './readonly-guard.mjs';
 
 export function encodeWordLength(len) {
   if (len < 0x80) return Buffer.from([len]);
@@ -203,6 +204,7 @@ export class RouterOsApiClient {
   }
 
   command(words, timeoutMs = this.timeoutMs) {
+    assertReadOnlyMikrotikCommand(words);
     if (!this.socket || this.socket.destroyed) {
       return Promise.reject(Object.assign(new Error('Socket not connected'), { code: 'ENOTCONN' }));
     }

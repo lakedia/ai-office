@@ -3,6 +3,7 @@
 // SD-WAN backup, NAT Dual-WAN, eksposur WAN/ACL, firewall policy & shadowing,
 // VPN (IPsec & SSL), static routing, DNS & sertifikat.
 import { httpReq, tagBlocks, tagText, worstStatus, xmlEscape } from '../../lib/net.mjs';
+import { assertReadOnlyHttp, assertReadOnlySophosXml } from '../../lib/readonly-guard.mjs';
 
 const isErrorBlock = (b) => /<Status\s+code=/i.test(b) || /No\. of records Zero/i.test(b);
 
@@ -23,6 +24,8 @@ function isPublicIpv4(ip) {
 async function querySophos({ host, port, user, pass, insecure, entities, timeoutMs = 15000 }) {
   const getXml = entities.map((e) => `<${e}/>`).join('');
   const reqXml = `<Request><Login><Username>${xmlEscape(user)}</Username><Password>${xmlEscape(pass)}</Password></Login><Get>${getXml}</Get></Request>`;
+  assertReadOnlySophosXml(reqXml);
+  assertReadOnlyHttp({ method: 'POST', reqPath: '/webconsole/APIController', allowPost: true, device: 'Sophos XML API' });
   const t0 = Date.now();
   const res = await httpReq({
     proto: 'https',

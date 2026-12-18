@@ -22,6 +22,7 @@ Template Kantor AI 3D: React + Vite + Three.js. `CLAUDE.md` dan `GEMINI.md` hany
 | **Antigravity** (gratis) | Coba 2–3 variasi tampilan (warna, ruangan, kamera) dan cek dengan screenshot |
 
 ## Aturan
+- **Mode READ-ONLY wajib untuk semua perangkat jaringan:** dilarang keras mengirim perintah ubah konfigurasi, restart, hapus, atau tulis ke Sophos, MikroTik, Core Switch, Cisco, maupun Ruijie. Seluruh driver wajib melewati penjaga `scripts/lib/readonly-guard.mjs`.
 - Setelah mengubah logika, jalankan `npm test`; setelah mengubah tampilan, buka `npm run dev` dan lihat hasilnya.
 - Jangan tampilkan nominal uang atau data rahasia di laporan kalau videonya mau dibagikan.
 - Jangan menambah teks atau klaim di layar yang tidak diminta.

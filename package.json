@@ -16,6 +16,7 @@
     "cek:mikrotik": "node scripts/cek-semua.mjs --skill=mikrotik-pro",
     "cek:coreswitch": "node scripts/cek-semua.mjs --skill=coreswitch-pro",
     "cek:cisco": "node scripts/cek-semua.mjs --skill=cisco-pro",
+    "cek:ruijie": "node scripts/cek-semua.mjs --skill=ruijie-pro",
     "bos:kirim": "node scripts/cek-semua.mjs --telegram",
     "bos:telegram": "node scripts/bos-telegram-bot.mjs"
   },

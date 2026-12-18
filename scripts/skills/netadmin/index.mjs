@@ -4,9 +4,10 @@ import { statusLabel } from '../../lib/net.mjs';
 import { ciscoProSkill } from './cisco-pro.mjs';
 import { coreswitchProSkill } from './coreswitch-pro.mjs';
 import { mikrotikProSkill } from './mikrotik-pro.mjs';
+import { ruijieProSkill } from './ruijie-pro.mjs';
 import { sophosProSkill } from './sophos-pro.mjs';
 
-export const NETADMIN_SKILLS = [sophosProSkill, mikrotikProSkill, coreswitchProSkill, ciscoProSkill];
+export const NETADMIN_SKILLS = [sophosProSkill, mikrotikProSkill, coreswitchProSkill, ciscoProSkill, ruijieProSkill];
 
 export async function runNetAdmin({ jam, skillId } = {}) {
   const selected = skillId ? NETADMIN_SKILLS.filter((s) => s.id === skillId) : NETADMIN_SKILLS;

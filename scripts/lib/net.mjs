@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
+import { assertReadOnlyHttp } from './readonly-guard.mjs';
 
 export function loadEnv(file) {
   if (!fs.existsSync(file)) return;
@@ -52,6 +53,7 @@ export function httpReq({
   insecure = true,
   timeoutMs = 8000,
 }) {
+  assertReadOnlyHttp({ method, reqPath, allowPost: true, device: 'HTTP Client' });
   const mod = proto === 'http' ? http : https;
   return new Promise((resolve, reject) => {
     const opts = {

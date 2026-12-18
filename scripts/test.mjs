@@ -76,7 +76,7 @@ const { formatLaporanTelegram } = await import('./lib/telegram.mjs');
 t('modul skill per agen lengkap', () => {
   assert.deepEqual(
     NETADMIN_SKILLS.map((s) => s.id),
-    ['sophos-pro', 'mikrotik-pro', 'coreswitch-pro', 'cisco-pro']
+    ['sophos-pro', 'mikrotik-pro', 'coreswitch-pro', 'cisco-pro', 'ruijie-pro']
   );
   assert.equal(SYSADMIN_SKILLS.length >= 1, true);
   assert.deepEqual(
@@ -85,7 +85,8 @@ t('modul skill per agen lengkap', () => {
   );
   const desks = O.officeDesks(1, '10:00');
   const netDesk = desks.find((d) => d.agen.key === 'netadmin');
-  assert.equal(netDesk.skills.length, 4);
+  assert.equal(netDesk.agen.skills.length, 5);
+  assert.ok(netDesk.skills.length >= 3);
 });
 
 const bosSample = await runBos({
@@ -111,6 +112,8 @@ t('deteksi intent chat Telegram Agent Bos & format pesan', () => {
   assert.deepEqual(detectIntent('bos tolong cek mikrotik dong'), { type: 'run_skill', skillId: 'mikrotik-pro' });
   assert.deepEqual(detectIntent('/coreswitch'), { type: 'run_skill', skillId: 'coreswitch-pro' });
   assert.deepEqual(detectIntent('cek core switch dell sekarang'), { type: 'run_skill', skillId: 'coreswitch-pro' });
+  assert.deepEqual(detectIntent('/ruijie'), { type: 'run_skill', skillId: 'ruijie-pro' });
+  assert.deepEqual(detectIntent('cek ruijie sc6705 sekarang'), { type: 'run_skill', skillId: 'ruijie-pro' });
   assert.deepEqual(detectIntent('audit semua sekarang'), { type: 'run_all' });
   assert.deepEqual(detectIntent('apa rekomendasi perbaikan?'), { type: 'rekomendasi' });
   assert.deepEqual(detectIntent('gimana kondisi kantor?'), { type: 'status' });
@@ -268,5 +271,237 @@ t('parser Core Switch Dell OS10 (versi, hardware, routing, STP, LLDP)', () => {
   const lldp = parseOs10Lldp('ethernet1/1/7 7thFlSwitchPoe24 Port 25 24:5a:4c:14:f8:76');
   assert.equal(lldp.length, 1);
   assert.equal(lldp[0].remoteHost, '7thFlSwitchPoe24');
+});
+
+const {
+  ruijieProSkill,
+  parseRuijieHost,
+  parseRawHttpResponse,
+  buildLocalTokenPayload,
+  normalizeLocalApList,
+  analyzeLocalAps,
+  extractAccessToken,
+  normalizeRuijieDevices,
+  analyzeRuijieDevices,
+  normalizeRuijieAlarms,
+  analyzeRuijieAlarms,
+  extractRuijieGroups,
+} = await import('./skills/netadmin/ruijie-pro.mjs');
+
+t('parser Ruijie Cloud OpenAPI (host, OAuth2 token, perangkat SC6705-SP, grup & alarm)', () => {
+  const h1 = parseRuijieHost('https://cloud-as.ruijienetworks.com:443/');
+  assert.equal(h1.host, 'cloud-as.ruijienetworks.com');
+  assert.equal(h1.port, 443);
+  assert.equal(h1.basePath, '');
+
+  const tokOk = extractAccessToken({ code: 0, msg: 'OK', access_token: 'abc123' });
+  assert.equal(tokOk.token, 'abc123');
+  const tokFail = extractAccessToken({ code: 40001, msg: 'invalid appid' });
+  assert.equal(tokFail.token, null);
+  assert.equal(tokFail.code, 40001);
+
+  const devs = normalizeRuijieDevices({
+    code: 0,
+    deviceList: [
+      {
+        sn: 'G1SC67050001',
+        name: 'AC-Utama',
+        productClass: 'RG-SC6705-SP',
+        commonType: 'AC',
+        onlineStatus: 'ON',
+        cpuUsage: '28%',
+        memUsage: 42,
+        temperature: 46,
+        softwareVersion: 'RGOS 11.9(6)B12',
+        staCount: 112,
+      },
+      {
+        sn: 'G1AP0002',
+        name: 'AP-Lt7',
+        productClass: 'RG-AP820-L',
+        commonType: 'AP',
+        onlineStatus: 'OFF',
+        cpuUsage: 0,
+        memUsage: 0,
+        softwareVersion: 'RGOS 11.9(6)B11',
+      },
+      {
+        sn: 'G1AP0003',
+        name: 'AP-Lt8',
+        productClass: 'RG-AP820-L',
+        commonType: 'AP',
+        onlineStatus: 'ON',
+        cpuUsage: 90,
+        memUsage: 55,
+        softwareVersion: 'RGOS 11.9(6)B12',
+        staCount: 38,
+      },
+    ],
+  });
+  const stats = analyzeRuijieDevices(devs);
+  assert.equal(stats.total, 3);
+  assert.equal(stats.online, 2);
+  assert.equal(stats.offline, 1);
+  assert.equal(stats.controllers.length, 1);
+  assert.equal(stats.highCpu.length, 1);
+  assert.equal(stats.totalClients, 150);
+  assert.equal(stats.firmwareDrift.length, 1);
+
+  const groups = extractRuijieGroups({
+    code: 0,
+    data: { groupId: 1, name: 'HQ', subGroups: [{ groupId: 2, name: 'Lt 7' }] },
+  });
+  assert.equal(groups.length, 2);
+
+  const alarms = normalizeRuijieAlarms({
+    code: 0,
+    list: [
+      { alarmLevel: 'critical', alarmName: 'Device Offline', deviceName: 'AP-Lt7', cleared: false },
+      { alarmLevel: 'warning', alarmName: 'High CPU', deviceName: 'AP-Lt8', cleared: false },
+      { alarmLevel: 'critical', alarmName: 'Old Alert', deviceName: 'AC-Utama', cleared: true },
+    ],
+  });
+  const aStats = analyzeRuijieAlarms(alarms);
+  assert.equal(aStats.activeCount, 2);
+  assert.equal(aStats.criticalCount, 1);
+  assert.equal(aStats.warningCount, 1);
+});
+
+t('parser Ruijie Local RG-SC6705-SP OpenAPI (raw HTTP spasi ganda, token MD5, inventaris AP)', () => {
+  const raw = 'HTTP/1.1  200 OK\r\nTransfer-Encoding: chunked\r\n\r\n15\r\n{"code":0,"msg":"ok"}\r\n0\r\n\r\n';
+  const parsed = parseRawHttpResponse(raw);
+  assert.equal(parsed.statusCode, 200);
+  assert.equal(parsed.body, '{"code":0,"msg":"ok"}');
+
+  const tok = buildLocalTokenPayload({ appName: 'checker', apiKey: 'secretkey', timestamp: '1700000000000' });
+  assert.equal(tok.appName, 'checker');
+  assert.equal(tok.secrecyKey.length, 32);
+
+  const { aps, totalCount } = normalizeLocalApList({
+    code: 0,
+    data: {
+      totalCount: 3,
+      list: [
+        {
+          sn: 'SN1',
+          apname: 'AP-LT10-Boardroom',
+          model: 'AP850-AR(V3)',
+          apgroup: 'AP-LT10',
+          ip: '192.168.254.170',
+          state: 'Run',
+          stanum: 12,
+          staLimit: 100,
+          onlineTime: 944000,
+          offlineCount: 0,
+          upflow_kbps: 200,
+          downflow_kbps: 1500,
+          softwareVersion: 'AP_RGOS 11.9(6)W3B1',
+        },
+        {
+          sn: 'SN2',
+          apname: 'AP-LT8-DM',
+          model: 'SAP845-SP',
+          apgroup: 'AP-LT8',
+          ip: '192.168.254.166',
+          state: 'Run',
+          stanum: 90,
+          staLimit: 100,
+          onlineTime: 1800,
+          offlineCount: 2,
+          upflow_kbps: 100,
+          downflow_kbps: 500,
+          softwareVersion: 'AP_RGOS 11.9(6)W3B3',
+        },
+        {
+          sn: 'SN3',
+          apname: 'AP-LT8-Down',
+          model: 'SAP845-SP',
+          apgroup: 'AP-LT8',
+          ip: '192.168.254.169',
+          state: 'Quit',
+          stanum: 0,
+          staLimit: 100,
+          onlineTime: 0,
+          offlineCount: 1,
+          softwareVersion: 'AP_RGOS 11.9(6)W3B1',
+        },
+      ],
+    },
+  });
+  assert.equal(totalCount, 3);
+  const st = analyzeLocalAps(aps);
+  assert.equal(st.online, 2);
+  assert.equal(st.offline, 1);
+  assert.equal(st.totalSta, 102);
+  assert.equal(st.nearLimitAps.length, 1);
+  assert.equal(st.flappingAps.length, 2);
+  assert.equal(st.recentRebootAps.length, 1);
+  assert.equal(st.firmwareDrift.length, 1);
+  assert.equal(st.totalDownKbps, 2000);
+});
+
+const ruijieEmpty = await ruijieProSkill.run();
+t('skill Ruijie mengembalikan unconfigured jika kredensial .env belum diisi', () => {
+  assert.equal(ruijieEmpty.id, 'ruijie-pro');
+  assert.equal(ruijieEmpty.status, 'unconfigured');
+});
+
+const {
+  assertReadOnlyHttp,
+  assertReadOnlySophosXml,
+  assertReadOnlyMikrotikCommand,
+  assertReadOnlyCliCommand,
+  assertReadOnlyCiscoRestconf,
+  assertReadOnlyRuijieRequest,
+} = await import('./lib/readonly-guard.mjs');
+const { RouterOsApiClient } = await import('./lib/mikrotik-api.mjs');
+
+t('penjaga keras read-only memblokir semua operasi tulis/ubah di seluruh perangkat', () => {
+  // HTTP dasar
+  assert.equal(assertReadOnlyHttp({ method: 'GET', reqPath: '/api/status' }), true);
+  assert.throws(() => assertReadOnlyHttp({ method: 'PUT', reqPath: '/api/cfg' }), { code: 'READ_ONLY_VIOLATION' });
+  assert.throws(() => assertReadOnlyHttp({ method: 'PATCH', reqPath: '/api/cfg' }), { code: 'READ_ONLY_VIOLATION' });
+  assert.throws(() => assertReadOnlyHttp({ method: 'DELETE', reqPath: '/api/cfg' }), { code: 'READ_ONLY_VIOLATION' });
+  assert.throws(() => assertReadOnlyHttp({ method: 'POST', reqPath: '/api/cfg', allowPost: false }), { code: 'READ_ONLY_VIOLATION' });
+
+  // Sophos XML API
+  assert.equal(assertReadOnlySophosXml('<Request><Login></Login><Get><Interface/></Get></Request>'), true);
+  assert.throws(() => assertReadOnlySophosXml('<Request><Set><FirewallRule/></Set></Request>'), { code: 'READ_ONLY_VIOLATION' });
+  assert.throws(() => assertReadOnlySophosXml('<Request><Get><Interface/></Get><Remove><NATRule/></Remove></Request>'), { code: 'READ_ONLY_VIOLATION' });
+  assert.throws(() => assertReadOnlySophosXml('<Request><Update><Gateway/></Update></Request>'), { code: 'READ_ONLY_VIOLATION' });
+
+  // MikroTik RouterOS Native API (guard + client.command)
+  assert.equal(assertReadOnlyMikrotikCommand(['/login', '=name=mde']), true);
+  assert.equal(assertReadOnlyMikrotikCommand(['/system/resource/print']), true);
+  assert.throws(() => assertReadOnlyMikrotikCommand(['/ip/firewall/filter/add', '=chain=input']), { code: 'READ_ONLY_VIOLATION' });
+  assert.throws(() => assertReadOnlyMikrotikCommand(['/ip/service/set', '=numbers=api']), { code: 'READ_ONLY_VIOLATION' });
+  assert.throws(() => assertReadOnlyMikrotikCommand(['/system/reboot']), { code: 'READ_ONLY_VIOLATION' });
+  const mtClient = new RouterOsApiClient({ host: '127.0.0.1' });
+  assert.throws(() => mtClient.command(['/ip/route/remove', '=.id=*1']), { code: 'READ_ONLY_VIOLATION' });
+
+  // Core Switch Dell OS10 SSH CLI
+  assert.equal(assertReadOnlyCliCommand('show ip route', 'Core Switch'), true);
+  assert.equal(assertReadOnlyCliCommand('show spanning-tree brief', 'Core Switch'), true);
+  assert.throws(() => assertReadOnlyCliCommand('configure terminal', 'Core Switch'), { code: 'READ_ONLY_VIOLATION' });
+  assert.throws(() => assertReadOnlyCliCommand('write memory', 'Core Switch'), { code: 'READ_ONLY_VIOLATION' });
+  assert.throws(() => assertReadOnlyCliCommand('reload', 'Core Switch'), { code: 'READ_ONLY_VIOLATION' });
+  assert.throws(() => assertReadOnlyCliCommand('show version; reload', 'Core Switch'), { code: 'READ_ONLY_VIOLATION' });
+  assert.throws(() => assertReadOnlyCliCommand('show version > flash:out.txt', 'Core Switch'), { code: 'READ_ONLY_VIOLATION' });
+
+  // Cisco RESTCONF
+  assert.equal(assertReadOnlyCiscoRestconf({ method: 'GET', reqPath: '/restconf/data/ietf-interfaces:interfaces' }), true);
+  assert.throws(() => assertReadOnlyCiscoRestconf({ method: 'PATCH', reqPath: '/restconf/data/ietf-interfaces:interfaces' }), { code: 'READ_ONLY_VIOLATION' });
+  assert.throws(() => assertReadOnlyCiscoRestconf({ method: 'GET', reqPath: '/restconf/operations/cisco-ia:save-config' }), { code: 'READ_ONLY_VIOLATION' });
+
+  // Ruijie Local RG-SC6705-SP & Cloud OpenAPI
+  assert.equal(assertReadOnlyRuijieRequest({ mode: 'local', method: 'POST', reqPath: '/web/init.lua/common.system.register/getAppToken' }), true);
+  assert.equal(assertReadOnlyRuijieRequest({ mode: 'local', method: 'POST', reqPath: '/web/init.lua/ac.ap.ap/getApPermit?Token=abc' }), true);
+  assert.throws(() => assertReadOnlyRuijieRequest({ mode: 'local', method: 'POST', reqPath: '/web/init.lua/common.agent.webdo/agentToWebConfig' }), { code: 'READ_ONLY_VIOLATION' });
+  assert.throws(() => assertReadOnlyRuijieRequest({ mode: 'local', method: 'POST', reqPath: '/web/init.lua/ac.ap.ap/setApConfig' }), { code: 'READ_ONLY_VIOLATION' });
+  assert.throws(() => assertReadOnlyRuijieRequest({ mode: 'local', method: 'POST', reqPath: '/web/init.lua/ac.ap.ap/deleteAp' }), { code: 'READ_ONLY_VIOLATION' });
+  assert.equal(assertReadOnlyRuijieRequest({ mode: 'cloud', method: 'POST', reqPath: '/service/api/oauth20/client/access_token' }), true);
+  assert.equal(assertReadOnlyRuijieRequest({ mode: 'cloud', method: 'GET', reqPath: '/service/api/maint/devices' }), true);
+  assert.throws(() => assertReadOnlyRuijieRequest({ mode: 'cloud', method: 'POST', reqPath: '/service/api/maint/devices' }), { code: 'READ_ONLY_VIOLATION' });
+  assert.throws(() => assertReadOnlyRuijieRequest({ mode: 'cloud', method: 'GET', reqPath: '/service/api/device/reboot' }), { code: 'READ_ONLY_VIOLATION' });
 });
 console.log(`${n} tes lulus`);

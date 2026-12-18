@@ -4,8 +4,10 @@
 //   hardware environment sensors (suhu/fan/PSU), routing + BGP/OSPF neighbors, hardening HTTP/HTTPS.
 // - SSH mode (CISCO_PROTO=ssh): TCP reachability, latensi & audit keamanan banner SSHv2 vs SSHv1.
 import { httpReq, safeJson, tcpProbe, worstStatus } from '../../lib/net.mjs';
+import { assertReadOnlyCiscoRestconf } from '../../lib/readonly-guard.mjs';
 
 async function restconfGet({ proto, host, port, reqPath, auth, insecure, timeoutMs = 8000 }) {
+  assertReadOnlyCiscoRestconf({ method: 'GET', reqPath });
   const t0 = Date.now();
   const res = await httpReq({
     proto,

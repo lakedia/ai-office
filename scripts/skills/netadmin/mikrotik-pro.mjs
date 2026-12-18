@@ -4,6 +4,7 @@
 // DHCP leases, VPN/PPP/WireGuard, serta scan log error/brute-force.
 import { RouterOsApiClient } from '../../lib/mikrotik-api.mjs';
 import { httpReq, safeJson, worstStatus } from '../../lib/net.mjs';
+import { assertReadOnlyHttp } from '../../lib/readonly-guard.mjs';
 
 const INSECURE_SERVICES = new Set(['telnet', 'ftp', 'www', 'api']);
 
@@ -81,6 +82,7 @@ async function fetchViaNativeApi({ host, port, useTls, insecure, user, pass }) {
 }
 
 async function restGet({ proto, host, port, reqPath, auth, insecure, timeoutMs = 8000 }) {
+  assertReadOnlyHttp({ method: 'GET', reqPath, allowPost: false, device: 'MikroTik REST' });
   const t0 = Date.now();
   const res = await httpReq({
     proto,

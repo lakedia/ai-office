@@ -4,6 +4,7 @@
 // audit Spanning Tree (STP Root Bridge per VLAN), serta deteksi LLDP neighbors.
 import { spawn } from 'node:child_process';
 import { tcpProbe, worstStatus } from '../../lib/net.mjs';
+import { assertReadOnlyCliCommand } from '../../lib/readonly-guard.mjs';
 
 function isPublicIpv4(ip) {
   const m = String(ip || '').trim().match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
@@ -176,6 +177,9 @@ export function parseOs10Lldp(text = '') {
 }
 
 function runOs10SshCommands({ host, port, user, pass, commands, timeoutMs = 35000 }) {
+  for (const cmd of commands) {
+    assertReadOnlyCliCommand(cmd, 'Core Switch Dell OS10');
+  }
   return new Promise((resolve, reject) => {
     const cmdList = commands.map((c) => `"${c.replace(/"/g, '\\"')}"`).join(' ');
     const expectScript = [
